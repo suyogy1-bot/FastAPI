@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FastAPI × Pydantic × PostgreSQL — Interactive Notebook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0B121A;
+  --panel:#121B25;
+  --panel-alt:#182430;
+  --line:#233240;
+  --line-soft:#1A2530;
+  --text:#E7EDF2;
+  --text-dim:#8FA1B0;
+  --text-dimmer:#5E7182;
+  --pg-blue:#5CA8D6;
+  --pg-blue-dim:#2E4A5C;
+  --py-yellow:#F2BB3A;
+  --mint:#4ECDA6;
+  --coral:#F0645A;
+  --violet:#B098FA;
+  --radius:10px;
+}
+*{box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:'Inter',sans-serif;
+  font-size:16px;
+  line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+::selection{background:var(--pg-blue-dim);color:#fff;}
+h1,h2,h3,h4{font-family:'Space Grotesk',sans-serif;margin:0;font-weight:600;letter-spacing:-0.01em;}
+code, .mono{font-family:'JetBrains Mono',monospace;}
+p{color:var(--text-dim);}
+a{color:inherit;}
+.container{max-width:920px;margin:0 auto;padding:0 28px;}
+
+/* ---------- background texture ---------- */
+.grid-glow{
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:
+    radial-gradient(ellipse 700px 400px at 15% -5%, rgba(92,168,214,0.14), transparent 60%),
+    radial-gradient(ellipse 600px 400px at 100% 15%, rgba(176,152,250,0.10), transparent 60%),
+    linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+  background-size:auto, auto, 42px 42px, 42px 42px;
+}
+
+/* ---------- layout ---------- */
+.app{position:relative;z-index:1;display:grid;grid-template-columns:250px 1fr;min-height:100vh;}
+.rail{
+  position:sticky;top:0;height:100vh;overflow-y:auto;
+  border-right:1px solid var(--line);
+  padding:26px 18px;
+  background:linear-gradient(180deg, rgba(18,27,37,0.6), rgba(18,27,37,0.2));
+}
+.rail-brand{display:flex;align-items:center;gap:9px;margin-bottom:26px;padding:0 6px;}
+.rail-brand .dot{width:9px;height:9px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px var(--mint);}
+.rail-brand span{font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--text-dim);letter-spacing:0.02em;}
+.rail-nav{display:flex;flex-direction:column;gap:2px;}
+.rail-nav a{
+  display:flex;align-items:baseline;gap:9px;
+  padding:8px 10px;border-radius:8px;
+  text-decoration:none;font-size:13px;color:var(--text-dim);
+  transition:background .15s ease, color .15s ease;
+  border-left:2px solid transparent;
+}
+.rail-nav a:hover{background:var(--panel-alt);color:var(--text);}
+.rail-nav a.active{background:var(--panel-alt);color:var(--text);border-left-color:var(--pg-blue);}
+.rail-nav .verb{font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:700;padding:2px 5px;border-radius:4px;min-width:38px;text-align:center;flex-shrink:0;}
+.v-get{background:rgba(92,168,214,0.16);color:var(--pg-blue);}
+.v-post{background:rgba(78,205,166,0.16);color:var(--mint);}
+.v-put{background:rgba(242,187,58,0.16);color:var(--py-yellow);}
+.v-delete{background:rgba(240,100,90,0.16);color:var(--coral);}
+.v-run{background:rgba(176,152,250,0.16);color:var(--violet);}
+.rail-progress{margin-top:20px;padding:0 6px;}
+.rail-progress .track{height:3px;border-radius:2px;background:var(--line);overflow:hidden;}
+.rail-progress .fill{height:100%;width:0%;background:linear-gradient(90deg,var(--pg-blue),var(--mint));transition:width .2s ease;}
+.rail-progress span{display:block;margin-top:6px;font-size:10.5px;color:var(--text-dimmer);font-family:'JetBrains Mono',monospace;}
+
+.mobile-bar{display:none;}
+
+main{position:relative;padding-bottom:80px;}
+section{padding:74px 0 10px;border-bottom:1px solid var(--line-soft);}
+section:last-of-type{border-bottom:none;}
+.eyebrow{
+  font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--pg-blue);
+  display:flex;align-items:center;gap:8px;margin-bottom:14px;text-transform:uppercase;letter-spacing:0.08em;
+}
+.eyebrow .line{width:22px;height:1px;background:var(--pg-blue);opacity:0.6;}
+h2.title{font-size:30px;margin-bottom:14px;}
+.lede{font-size:16.5px;max-width:640px;margin-bottom:8px;}
+
+/* ---------- hero ---------- */
+.hero{padding-top:60px;}
+.hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:30px;flex-wrap:wrap;}
+.hero h1{font-size:44px;line-height:1.08;max-width:640px;}
+.hero h1 em{font-style:normal;color:var(--pg-blue);}
+.hero-sub{color:var(--text-dim);max-width:560px;margin-top:16px;font-size:16.5px;}
+.stack-chips{display:flex;gap:8px;margin-top:22px;flex-wrap:wrap;}
+.chip{
+  font-family:'JetBrains Mono',monospace;font-size:12px;padding:6px 11px;border-radius:20px;
+  border:1px solid var(--line);color:var(--text-dim);background:var(--panel);
+}
+.chip b{color:var(--text);font-weight:600;}
+
+/* ---------- pipeline (signature element) ---------- */
+.pipeline-wrap{margin-top:46px;border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden;}
+.pipeline-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line);}
+.pipeline-head .lab{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--text-dim);}
+.pipeline-head .lab b{color:var(--mint);}
+.pipeline-track{position:relative;padding:34px 24px 40px;overflow-x:auto;}
+.pipeline-line{position:absolute;left:5%;right:5%;top:64px;height:2px;background:var(--line);}
+.pipeline-line .progress{position:absolute;left:0;top:0;height:100%;width:0%;background:linear-gradient(90deg,var(--pg-blue),var(--violet),var(--mint));transition:width .5s cubic-bezier(.4,0,.2,1);}
+.pipeline-stops{position:relative;display:flex;justify-content:space-between;min-width:640px;}
+.stop{display:flex;flex-direction:column;align-items:center;width:110px;text-align:center;}
+.stop .node{
+  width:46px;height:46px;border-radius:50%;background:var(--panel-alt);border:2px solid var(--line);
+  display:flex;align-items:center;justify-content:center;font-size:19px;margin-bottom:10px;
+  transition:all .35s ease;position:relative;z-index:2;
+}
+.stop.active .node{border-color:var(--pg-blue);background:var(--pg-blue-dim);box-shadow:0 0 22px rgba(92,168,214,0.5);transform:scale(1.12);}
+.stop.done .node{border-color:var(--mint);color:var(--mint);}
+.stop.error .node{border-color:var(--coral);background:rgba(240,100,90,0.12);}
+.stop .lbl{font-size:11.5px;color:var(--text-dim);font-weight:500;}
+.stop.active .lbl, .stop.done .lbl{color:var(--text);}
+.pipeline-log{border-top:1px solid var(--line);background:var(--panel-alt);padding:16px 20px;min-height:110px;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--text-dim);}
+.pipeline-log .entry{margin-bottom:6px;opacity:0;animation:fadeIn .3s ease forwards;}
+.pipeline-log .entry .t{color:var(--text-dimmer);}
+.pipeline-log .entry.ok{color:var(--mint);}
+.pipeline-log .entry.err{color:var(--coral);}
+.pipeline-log .entry.info{color:var(--pg-blue);}
+@keyframes fadeIn{to{opacity:1;}}
+.pipeline-cta{padding:14px 20px;border-top:1px solid var(--line);display:flex;gap:10px;}
+
+/* ---------- buttons ---------- */
+.btn{
+  font-family:'JetBrains Mono',monospace;font-size:12.5px;font-weight:600;
+  padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel-alt);
+  color:var(--text);cursor:pointer;transition:all .15s ease;display:inline-flex;align-items:center;gap:7px;
+}
+.btn:hover{border-color:var(--pg-blue);color:var(--pg-blue);}
+.btn.primary{background:var(--pg-blue);border-color:var(--pg-blue);color:#08151F;}
+.btn.primary:hover{background:#6FB6E0;color:#08151F;}
+.btn.mint{background:var(--mint);border-color:var(--mint);color:#08151F;}
+.btn.mint:hover{background:#68DAB8;}
+.btn.coral{background:transparent;border-color:var(--coral);color:var(--coral);}
+.btn.coral:hover{background:rgba(240,100,90,0.12);}
+.btn:disabled{opacity:0.4;cursor:not-allowed;}
+.btn:disabled:hover{border-color:var(--line);color:var(--text);}
+
+/* ---------- code blocks ---------- */
+.code{
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:20px 0;
+}
+.code .bar{display:flex;align-items:center;justify-content:space-between;padding:9px 15px;border-bottom:1px solid var(--line);background:var(--panel-alt);}
+.code .bar .fname{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--text-dim);}
+.code .bar .dots{display:flex;gap:5px;}
+.code .bar .dots i{width:8px;height:8px;border-radius:50%;display:block;background:var(--line);}
+.code pre{margin:0;padding:18px 20px;overflow-x:auto;font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.65;}
+.code pre code{color:#D5DEE6;}
+.tok-kw{color:var(--violet);}
+.tok-str{color:var(--mint);}
+.tok-fn{color:var(--pg-blue);}
+.tok-com{color:var(--text-dimmer);font-style:italic;}
+.tok-dec{color:var(--py-yellow);}
+.tok-num{color:var(--py-yellow);}
+.tok-cls{color:#F2A65A;}
+
+/* ---------- two-col explain rows ---------- */
+.explain-row{display:grid;grid-template-columns:1fr;gap:14px;margin:20px 0 30px;}
+.note{
+  border-left:2px solid var(--pg-blue);background:var(--panel);border-radius:0 10px 10px 0;
+  padding:12px 16px;font-size:14px;color:var(--text-dim);
+}
+.note b{color:var(--text);}
+.note.warn{border-left-color:var(--py-yellow);}
+.note.tip{border-left-color:var(--mint);}
+
+/* ---------- annotated code (clickable lines) ---------- */
+.annot-wrap{display:grid;grid-template-columns:1fr;gap:0;}
+.annot-line{
+  display:flex;gap:14px;padding:3px 20px;font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.7;
+  cursor:default;border-left:2px solid transparent;
+}
+.annot-line.hot{cursor:pointer;}
+.annot-line.hot:hover{background:rgba(92,168,214,0.06);border-left-color:var(--pg-blue);}
+.annot-line .ln{color:var(--text-dimmer);width:22px;flex-shrink:0;text-align:right;user-select:none;}
+.annot-line .code-txt{color:#D5DEE6;white-space:pre;}
+.annot-pop{
+  display:none;margin:2px 20px 12px 56px;padding:12px 14px;background:var(--panel-alt);
+  border:1px solid var(--pg-blue);border-radius:8px;font-family:'Inter',sans-serif;font-size:13.5px;color:var(--text-dim);
+}
+.annot-pop.show{display:block;}
+.annot-pop b{color:var(--pg-blue);}
+
+/* ---------- file tour ---------- */
+.tour{display:grid;grid-template-columns:230px 1fr;gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:26px;}
+.tour-files{background:var(--panel);border-right:1px solid var(--line);padding:14px 0;}
+.tour-file{
+  display:flex;align-items:center;gap:9px;padding:9px 16px;font-family:'JetBrains Mono',monospace;font-size:12.5px;
+  color:var(--text-dim);cursor:pointer;border-left:2px solid transparent;transition:all .12s ease;
+}
+.tour-file:hover{color:var(--text);background:var(--panel-alt);}
+.tour-file.active{color:var(--text);background:var(--panel-alt);border-left-color:var(--mint);}
+.tour-file .ic{opacity:0.7;}
+.tour-file.folder{color:var(--text-dimmer);padding-left:16px;font-weight:600;}
+.tour-file.indent{padding-left:30px;}
+.tour-view{padding:20px;background:var(--panel-alt);min-height:260px;}
+.tour-view h4{font-size:14px;color:var(--text);margin-bottom:8px;}
+.tour-view p{font-size:13.5px;margin:0;}
+.tour-tags{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;}
+.tour-tags span{font-size:11px;font-family:'JetBrains Mono',monospace;padding:3px 8px;border-radius:5px;background:var(--panel);border:1px solid var(--line);color:var(--text-dim);}
+
+/* ---------- validator playground ---------- */
+.validator{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:26px;background:var(--panel);}
+.validator-grid{display:grid;grid-template-columns:1fr 1fr;}
+@media(max-width:760px){.validator-grid{grid-template-columns:1fr;}}
+.validator-form{padding:22px;border-right:1px solid var(--line);}
+@media(max-width:760px){.validator-form{border-right:none;border-bottom:1px solid var(--line);}}
+.validator-result{padding:22px;background:var(--panel-alt);}
+.field{margin-bottom:16px;}
+.field label{display:flex;justify-content:space-between;font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--text-dim);margin-bottom:6px;}
+.field label .type-hint{color:var(--violet);}
+.field input, .field select{
+  width:100%;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:7px;color:var(--text);
+  font-family:'JetBrains Mono',monospace;font-size:13px;
+}
+.field input:focus{outline:none;border-color:var(--pg-blue);}
+.mode-toggle{display:flex;gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:20px;width:fit-content;}
+.mode-toggle button{
+  padding:7px 14px;background:var(--bg);border:none;color:var(--text-dim);font-family:'JetBrains Mono',monospace;
+  font-size:12px;cursor:pointer;
+}
+.mode-toggle button.active{background:var(--pg-blue-dim);color:var(--pg-blue);}
+.result-status{display:flex;align-items:center;gap:10px;margin-bottom:16px;}
+.result-status .badge{font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;padding:5px 11px;border-radius:6px;}
+.badge.ok{background:rgba(78,205,166,0.14);color:var(--mint);}
+.badge.fail{background:rgba(240,100,90,0.14);color:var(--coral);}
+.result-json{font-family:'JetBrains Mono',monospace;font-size:12.5px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:14px;white-space:pre-wrap;color:var(--text-dim);min-height:90px;}
+.result-json .k{color:var(--pg-blue);}
+.result-json .s{color:var(--mint);}
+.result-json .err-item{color:var(--coral);display:block;margin-top:4px;}
+
+/* ---------- models compare (ORM vs raw) ---------- */
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px;}
+@media(max-width:760px){.compare{grid-template-columns:1fr;}}
+.compare-card{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel);}
+.compare-card .head{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;}
+.compare-card .head .tag{font-family:'JetBrains Mono',monospace;font-size:11px;padding:3px 8px;border-radius:5px;}
+.tag.orm{background:rgba(176,152,250,0.14);color:var(--violet);}
+.tag.raw{background:rgba(242,187,58,0.14);color:var(--py-yellow);}
+.compare-card pre{margin:0;padding:16px;font-family:'JetBrains Mono',monospace;font-size:12.5px;overflow-x:auto;}
+.compare-card .foot{padding:12px 16px;font-size:13px;color:var(--text-dim);border-top:1px solid var(--line);}
+
+/* ---------- endpoint cards ---------- */
+.ep-card{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:18px 0;overflow:hidden;}
+.ep-head{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;}
+.ep-head .verb-tag{font-family:'JetBrains Mono',monospace;font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:5px;flex-shrink:0;}
+.ep-head .path{font-family:'JetBrains Mono',monospace;font-size:14px;color:var(--text);}
+.ep-head .desc{font-size:13px;color:var(--text-dim);margin-left:auto;text-align:right;}
+.ep-head .chevron{transition:transform .2s ease;color:var(--text-dimmer);flex-shrink:0;}
+.ep-card.open .chevron{transform:rotate(90deg);}
+.ep-body{display:none;padding:18px;}
+.ep-card.open .ep-body{display:block;}
+
+/* ---------- playground ---------- */
+.play-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px;}
+.play-tab{
+  font-family:'JetBrains Mono',monospace;font-size:12.5px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);
+  background:var(--panel);color:var(--text-dim);cursor:pointer;display:flex;align-items:center;gap:7px;
+}
+.play-tab.active{border-color:var(--pg-blue);color:var(--text);background:var(--pg-blue-dim);}
+.play-panel{display:none;}
+.play-panel.active{display:block;}
+.play-layout{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+@media(max-width:800px){.play-layout{grid-template-columns:1fr;}}
+.play-box{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:18px;}
+.play-box h4{font-size:13px;color:var(--text-dim);font-family:'JetBrains Mono',monospace;margin-bottom:14px;text-transform:uppercase;letter-spacing:0.05em;}
+.db-table{width:100%;border-collapse:collapse;font-family:'JetBrains Mono',monospace;font-size:12.5px;}
+.db-table th{text-align:left;color:var(--text-dimmer);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line);font-size:11px;text-transform:uppercase;}
+.db-table td{padding:8px 8px;border-bottom:1px solid var(--line-soft);color:var(--text-dim);}
+.db-table tr:last-child td{border-bottom:none;}
+.db-table tr.flash{animation:rowFlash 1.2s ease;}
+@keyframes rowFlash{0%{background:rgba(78,205,166,0.25);}100%{background:transparent;}}
+.db-table tr.flash-del{animation:rowFlashDel 0.5s ease forwards;}
+@keyframes rowFlashDel{0%{background:rgba(240,100,90,0.25);opacity:1;}100%{background:rgba(240,100,90,0.25);opacity:0;}}
+.empty-hint{color:var(--text-dimmer);font-size:12.5px;font-style:italic;padding:10px 0;}
+
+/* ---------- footer summary ---------- */
+.cheat-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px;}
+@media(max-width:700px){.cheat-grid{grid-template-columns:1fr;}}
+.cheat{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:18px;}
+.cheat h4{font-size:14px;margin-bottom:10px;color:var(--pg-blue);}
+.cheat ul{margin:0;padding-left:18px;color:var(--text-dim);font-size:13.5px;}
+.cheat li{margin-bottom:6px;}
+footer{text-align:center;padding:40px 0 20px;color:var(--text-dimmer);font-size:12.5px;font-family:'JetBrains Mono',monospace;}
+
+@media(max-width:880px){
+  .app{grid-template-columns:1fr;}
+  .rail{display:none;}
+  .mobile-bar{
+    display:flex;position:sticky;top:0;z-index:10;background:rgba(11,18,26,0.92);backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line);padding:12px 18px;align-items:center;justify-content:space-between;
+  }
+  .mobile-bar span{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--text-dim);}
+  .mobile-bar select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 10px;font-family:'JetBrains Mono',monospace;font-size:12px;}
+  .hero h1{font-size:32px;}
+  .container{padding:0 18px;}
+}
+</style>
+</head>
+<body>
+
+<div class="grid-glow"></div>
+
+<div class="app">
+  <nav class="rail" id="rail">
+    <div class="rail-brand"><span class="dot"></span><span>notebook.py</span></div>
+    <div class="rail-nav">
+      <a href="#hero" class="nav-link" data-target="hero"><span class="verb v-run">RUN</span>Start here</a>
+      <a href="#architecture" class="nav-link" data-target="architecture"><span class="verb v-run">MAP</span>Architecture</a>
+      <a href="#structure" class="nav-link" data-target="structure"><span class="verb v-run">DIR</span>Project files</a>
+      <a href="#database" class="nav-link" data-target="database"><span class="verb v-get">ENV</span>database.py</a>
+      <a href="#schemas" class="nav-link" data-target="schemas"><span class="verb v-post">DEF</span>schemas.py</a>
+      <a href="#models" class="nav-link" data-target="models"><span class="verb v-put">ORM</span>models.py</a>
+      <a href="#mainpy" class="nav-link" data-target="mainpy"><span class="verb v-get">API</span>main.py</a>
+      <a href="#playground" class="nav-link" data-target="playground"><span class="verb v-post">RUN</span>Live playground</a>
+      <a href="#summary" class="nav-link" data-target="summary"><span class="verb v-run">SUM</span>Cheat sheet</a>
+    </div>
+    <div class="rail-progress">
+      <div class="track"><div class="fill" id="railFill"></div></div>
+      <span id="railPct">0% read</span>
+    </div>
+  </nav>
+
+  <div class="mobile-bar">
+    <span>📓 notebook.py</span>
+    <select id="mobileNav" onchange="location.hash=this.value">
+      <option value="#hero">Start here</option>
+      <option value="#architecture">Architecture</option>
+      <option value="#structure">Project files</option>
+      <option value="#database">database.py</option>
+      <option value="#schemas">schemas.py</option>
+      <option value="#models">models.py</option>
+      <option value="#mainpy">main.py</option>
+      <option value="#playground">Live playground</option>
+      <option value="#summary">Cheat sheet</option>
+    </select>
+  </div>
+
+  <main>
+
+    <!-- ================= HERO ================= -->
+    <section id="hero" class="hero">
+      <div class="container">
+        <div class="eyebrow"><span class="line"></span>a working CRUD app, taken apart</div>
+        <div class="hero-top">
+          <div>
+            <h1>How <em>FastAPI</em>, <em>Pydantic</em> and <em>PostgreSQL</em> actually talk to each other.</h1>
+            <p class="hero-sub">This notebook walks through your real project — <code>database.py</code>, <code>schemas.py</code>, <code>models.py</code> and <code>main.py</code> — one file at a time, then lets you fire real CRUD requests at a simulated version of your API and watch each request travel through every layer.</p>
+            <div class="stack-chips">
+              <span class="chip"><b>FastAPI</b> — the web framework / router</span>
+              <span class="chip"><b>Pydantic</b> — the data validator</span>
+              <span class="chip"><b>psycopg2</b> — the PostgreSQL driver</span>
+              <span class="chip"><b>PostgreSQL</b> — the database</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pipeline-wrap">
+          <div class="pipeline-head">
+            <span class="lab">▸ what happens when a request hits your API — <b>press run</b></span>
+            <span class="lab" id="heroStatus">idle</span>
+          </div>
+          <div class="pipeline-track">
+            <div class="pipeline-line"><div class="progress" id="heroProgress"></div></div>
+            <div class="pipeline-stops" id="heroStops">
+              <div class="stop" data-i="0"><div class="node">🌐</div><div class="lbl">Client</div></div>
+              <div class="stop" data-i="1"><div class="node">🚦</div><div class="lbl">FastAPI route</div></div>
+              <div class="stop" data-i="2"><div class="node">🔌</div><div class="lbl">Depends(get_db)</div></div>
+              <div class="stop" data-i="3"><div class="node">🧬</div><div class="lbl">Pydantic model</div></div>
+              <div class="stop" data-i="4"><div class="node">🗄️</div><div class="lbl">psycopg2 → SQL</div></div>
+              <div class="stop" data-i="5"><div class="node">🐘</div><div class="lbl">PostgreSQL</div></div>
+              <div class="stop" data-i="6"><div class="node">📦</div><div class="lbl">Response</div></div>
+            </div>
+          </div>
+          <div class="pipeline-log" id="heroLog">
+            <div class="entry info">Waiting — click <b style="color:var(--text)">Run request</b> to send <span class="mono">POST /items</span> through the pipeline.</div>
+          </div>
+          <div class="pipeline-cta">
+            <button class="btn primary" id="heroRun">▶ Run request</button>
+            <button class="btn" id="heroBad">⚠ Run an <i>invalid</i> request</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ARCHITECTURE ================= -->
+    <section id="architecture">
+      <div class="container">
+        <div class="eyebrow"><span class="line"></span>the big picture</div>
+        <h2 class="title">Four files, four jobs</h2>
+        <p class="lede">Your project splits cleanly by responsibility. Nobody file does everything — that's the whole point of the pattern.</p>
+
+        <div class="explain-row" style="margin-top:28px;">
+          <div class="note"><b>database.py</b> — owns the connection to PostgreSQL. It knows the connection string, opens/closes connections, and creates the table on startup. Nothing else in the app talks to Postgres directly except through this file.</div>
+          <div class="note"><b>schemas.py</b> — owns the shape of data going in and out over HTTP. These are <b>Pydantic</b> models: they validate, coerce, and describe JSON — they know nothing about SQL.</div>
+          <div class="note"><b>models.py</b> — describes the <code>items</code> table as a Python class using SQLAlchemy's <code>Base</code>. In this project it's present for reference, but the actual queries in <code>main.py</code> are hand-written SQL — more on that trade-off in the models.py section.</div>
+          <div class="note"><b>main.py</b> — owns the HTTP endpoints. It wires everything together: it takes a validated <code>schemas</code> object, borrows a connection via <code>database.get_db</code>, runs SQL, and returns a <code>schemas</code> object back out.</div>
+        </div>
+
+        <div class="note tip" style="margin-top:6px;"><b>Mental model:</b> a request flows <code>Client → main.py (route) → schemas.py (validate in) → database.py (talk to Postgres) → schemas.py (validate/shape out) → Client</code>. Every section below maps onto one stop in that chain.</div>
+      </div>
+    </section>
+
+    <!-- ================= STRUCTURE ================= -->
+    <section id="structure">
+      <div class="container">
+        <div class="eyebrow"><span class="line"></span>tour</div>
+        <h2 class="title">Your project, file by file</h2>
+        <p class="lede">Click a file on the left to see what it's responsible for before we dive into the code.</p>
+
+        <div class="tour">
+          <div class="tour-files" id="tourFiles">
+            <div class="tour-file folder">📁 FastAPI Proj/</div>
+            <div class="tour-file indent" data-file="requirements">📄 requirements.txt</div>
+            <div class="tour-file folder">　📁 app/</div>
+            <div class="tour-file indent active" data-file="init" style="padding-left:44px;">📄 __init__.py</div>
+            <div class="tour-file indent" data-file="database2" style="padding-left:44px;">📄 database.py</div>
+            <div class="tour-file indent" data-file="models2" style="padding-left:44px;">📄 models.py</div>
+            <div class="tour-file indent" data-file="schemas2" style="padding-left:44px;">📄 schemas.py</div>
+            <div class="tour-file indent" data-file="main2" style="padding-left:44px;">📄 main.py</div>
+          </div>
+          <div class="tour-view" id="tourView">
+            <!-- filled by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DATABASE.PY ================= -->
+    <section id="database">
+      <div class="container">
+        <div class="eyebrow"><span class="line"></span>connection layer</div>
+        <h2 class="title"><code>database.py</code> — talking to Postgres</h2>
+        <p class="lede">Three small functions do all the work: build a connection string, open/close a connection per request, and create the table once on startup. Click any highlighted line for a plain-English explanation.</p>
+
+        <div class="code">
+          <div class="bar"><span class="fname">app/database.py</span><div class="dots"><i></i><i></i><i></i></div></div>
+          <div class="annot-wrap" id="dbAnnot"></div>
+        </div>
+
+        <div class="explain-row">
+          <div class="note"><b>Why <code>os.getenv</code> with a fallback?</b> It lets the exact same code run in three places without editing a single line: your laptop (uses the fallback URL), a teammate's machine, and production — each just sets a different <code>DATABASE_URL</code> environment variable.</div>
+          <div class="note warn"><b>Heads up:</b> the fallback URL hard-codes a password (<code>1011</code>). That's fine for a local class demo — never for anything real. In production you'd remove the fallback entirely and require the environment variable to be set.</div>
+          <div class="note"><b>Why is <code>get_db</code> a generator (<code>yield</code>) and not a normal function?</b> FastAPI's <code>Depends()</code> understands generators specially: it runs everything <i>before</i> <code>yield</code>, hands your route the connection, waits for the route to finish, then runs everything <i>after</i> <code>yield</code> — guaranteeing <code>conn.close()</code> always runs, even if the route raises an error.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SCHEMAS.PY ================= -->
+    <section id="schemas">
+      <div class="container">
+        <div class="eyebrow"><span class="line"></span>validation layer</div>
+        <h2 class="title"><code>schemas.py</code> — Pydantic decides what's allowed in</h2>
+        <p class="lede">These classes never touch SQL. Their only job is: "does this JSON match the shape I expect?" If not, FastAPI auto-generates a <code>422</code> error before your endpoint code even runs.</p>
+
+        <div class="code">
+          <div class="bar"><span class="fname">app/schemas.py</span><div class="dots"><i></i><i></i><i></i></div></div>
+          <pre><code><span class="tok-kw">from</span> typing <span class="tok-kw">import</span> Optional
+<span class="tok-kw">from</span> pydantic <span class="tok-kw">import</span> BaseModel
+
+<span class="tok-kw">class</span> <span class="tok-cls">ItemBase</span>(BaseModel):
+    title       : <span class="tok-fn">str</span>
+    description : Optional[<span class="tok-fn">str</span>] = <span class="tok-kw">None</span>
+    price       : <span class="tok-fn">float</span>
+
+<span class="tok-kw">class</span> <span class="tok-cls">ItemCreate</span>(ItemBase):
+    <span class="tok-kw">pass</span>  <span class="tok-com"># same shape as ItemBase — used for POST</span>
+
+<span class="tok-kw">class</span> <span class="tok-cls">ItemUpdate</span>(BaseModel):
+    title        : Optional[<span class="tok-fn">str</span>]   = <span class="tok-kw">None</span>  <span class="tok-com"># everything optional</span>
+    description  : Optional[<span class="tok-fn">str</span>]   = <span class="tok-kw">None</span>  <span class="tok-com"># → lets PUT send partial data</span>
+    price        : Optional[<span class="tok-fn">float</span>] = <span class="tok-kw">None</span>
+
+<span class="tok-kw">class</span> <span class="tok-cls">ItemResponse</span>(ItemBase):
+    id: <span class="tok-fn">int</span>  <span class="tok-com"># adds the DB-generated id for responses</span></code></pre>
+        </div>
+
+        <div class="explain-row">
+          <div class="note"><b>Three shapes, one table.</b> <code>ItemCreate</code> = what a client must send to make an item. <code>ItemUpdate</code> = what a client may partially send to change one. <code>ItemResponse</code> = what the server always sends back, including the <code>id</code> the client never chose.</div>
+          <div class="note"><b><code>Optional[str] = None</code></b> means "this field can be missing, and if it's missing, default to <code>None</code>." Without the <code>= None</code>, Pydantic would still require the key to be present (just allowing it to be <code>null</code>).</div>
+        </div>
+
+        <div class="validator">
+          <div class="pipeline-head">
+            <span class="lab">▸ pydantic validation playground — edit the JSON and watch it validate live</span>
+          </div>
+          <div class="validator-grid">
+            <div class="validator-form">
+              <div class="mode-toggle">
+                <button data-mode="ItemCreate" class="active">ItemCreate</button>
+                <button data-mode="ItemUpdate">ItemUpdate</button>
+              </div>
+              <div class="field">
+                <label>title <span class="type-hint">str</span></label>
+                <input type="text" id="v-title" value="Mechanical Keyboard">
+              </div>
+              <div class="field">
+                <label>description <span class="type-hint">Optional[str]</span></label>
+                <input type="text" id="v-desc" value="Hot-swappable switches">
+              </div>
+              <div class="field">
+                <label>price <span class="type-hint">float</span></label>
+                <input type="text" id="v-price" value="89.99">
+              </div>
+              <p style="font-size:12.5px;color:var(--text-dimmer);margin-top:10px;">Try: clear the title, type letters into price, or switch to <code>ItemUpdate</code> and clear everything.</p>
+            </div>
+            <div class="validator-result">
+              <div class="result-status">
+                <span class="badge ok" id="v-badge">200 OK</span>
+                <span class="mono" style="font-size:12px;color:var(--text-dim);" id="v-label">valid ItemCreate</span>
+              </div>
+              <div class="result-json" id="v-json"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= MODELS.PY ================= -->
+    <section id="models">
+      <div class="container">
+        <div class="eyebrow"><span class="line"></span>the road not (fully) taken</div>
+        <h2 class="title"><code>models.py</code> — an ORM model that's along for the ride</h2>
+        <p class="lede">This file defines the <code>items</code> table using SQLAlchemy's declarative <code>Base</code> — the standard "ORM" way to describe a table as a Python class. It's genuinely useful to understand, but worth noticing: <code>main.py</code> in this project doesn't actually use it.</p>
+
+        <div class="compare">
+          <div class="compare-card">
+            <div class="head"><span class="tag orm">ORM style</span><span style="font-size:12.5px;color:var(--text-dim);">models.py</span></div>
+            <pre><code><span class="tok-kw">from</span> sqlalchemy <span class="tok-kw">import</span> Column, Float, Integer, String
+<span class="tok-kw">from</span> .database <span class="tok-kw">import</span> Base
+
+<span class="tok-kw">class</span> <span class="tok-cls">Item</span>(Base):
+    __tablename__ = <span class="tok-str">"items"</span>
+    id = Column(Integer, primary_key=<span class="tok-kw">True</span>)
+    title = Column(String, nullable=<span class="tok-kw">False</span>)
+    description = Column(String, nullable=<span class="tok-kw">True</span>)
+    price = Column(Float, nullable=<span class="tok-kw">False</span>)
+
+<span class="tok-com"># querying would look like:</span>
+db.query(Item).filter(Item.id == <span class="tok-num">1</span>).first()</code></pre>
+            <div class="foot">Python objects in, Python objects out. SQLAlchemy writes the SQL for you. More setup, less raw SQL to maintain.</div>
+          </div>
+          <div class="compare-card">
+            <div class="head"><span class="tag raw">Raw SQL style</span><span style="font-size:12.5px;color:var(--text-dim);">what main.py actually does</span></div>
+            <pre><code><span class="tok-com"># database.py connects with psycopg2 directly</span>
+conn = psycopg2.connect(DATABASE_URL)
+
+<span class="tok-com"># main.py writes SQL by hand</span>
+cur.execute(
+  <span class="tok-str">"SELECT id, title, description, price "</span>
+  <span class="tok-str">"FROM items WHERE id = %s"</span>,
+  (item_id,)
+)
+row = cur.fetchone()</code></pre>
+            <div class="foot">You write every query. Full control over exact SQL, zero ORM "magic" to learn — but you're responsible for correctness by hand.</div>
+          </div>
+        </div>
+
+        <div class="note tip" style="margin-top:18px;"><b>Why does this matter for you as a student?</b> It's extremely common in real codebases to find an ORM model that was set up early on and then the team switched to (or started with) raw queries for speed/control. Recognizing "this class exists but is unused by the running code path" is a real, useful code-reading skill — not a mistake in your project, just something to notice.</div>
+      </div>
+    </section>
+
+    <!-- ================= MAIN.PY ================= -->
+    <section id="mainpy">
+      <div class="container">
+        <div class="eyebrow"><span class="line"></span>the router</div>
+        <h2 class="title"><code>main.py</code> — five endpoints, one pattern</h2>
+        <p class="lede">Every endpoint follows the same shape: get a connection, run SQL, build a <code>schemas</code> response. Click each one open to see the code plus a step-by-step breakdown.</p>
+
+        <div id="epCards"></div>
+      </div>
+    </section>
+
+    <!-- ================= PLAYGROUND ================= -->
+    <section id="playground">
+      <div class="container">
+        <div class="eyebrow"><span class="line"></span>hands-on</div>
+        <h2 class="title">Live CRUD playground</h2>
+        <p class="lede">This simulates your running FastAPI app end-to-end in the browser — same validation rules, same SQL shown, same pipeline stages — against an in-memory table seeded like a fresh <code>fastapi_db</code>. Nothing here touches a real server; it's here so you can build intuition by breaking things safely.</p>
+
+        <div class="play-tabs">
+          <button class="play-tab active" data-tab="create"><span class="verb v-post" style="padding:2px 6px;">POST</span>/items</button>
+          <button class="play-tab" data-tab="readall"><span class="verb v-get" style="padding:2px 6px;">GET</span>/items</button>
+          <button class="play-tab" data-tab="readone"><span class="verb v-get" style="padding:2px 6px;">GET</span>/items/{id}</button>
+          <button class="play-tab" data-tab="update"><span class="verb v-put" style="padding:2px 6px;">PUT</span>/items/{id}</button>
+          <button class="play-tab" data-tab="delete"><span class="verb v-delete" style="padding:2px 6px;">DELETE</span>/items/{id}</button>
+        </div>
+
+        <div class="play-layout">
+          <div>
+            <!-- CREATE -->
+            <div class="play-panel active" data-panel="create">
+              <div class="play-box">
+                <h4>Request body</h4>
+                <div class="field"><label>title</label><input id="p-c-title" value="Desk Lamp"></div>
+                <div class="field"><label>description</label><input id="p-c-desc" value="Warm LED, adjustable arm"></div>
+                <div class="field"><label>price</label><input id="p-c-price" value="24.50"></div>
+                <button class="btn mint" id="p-c-send" style="margin-top:6px;">▶ Send POST /items</button>
+              </div>
+            </div>
+            <!-- READ ALL -->
+            <div class="play-panel" data-panel="readall">
+              <div class="play-box">
+                <h4>Request</h4>
+                <p style="font-size:13px;color:var(--text-dim);">No body needed — this lists every row currently in the table.</p>
+                <button class="btn primary" id="p-ra-send" style="margin-top:6px;">▶ Send GET /items</button>
+              </div>
+            </div>
+            <!-- READ ONE -->
+            <div class="play-panel" data-panel="readone">
+              <div class="play-box">
+                <h4>Path parameter</h4>
+                <div class="field"><label>item_id</label><input id="p-r1-id" value="1"></div>
+                <button class="btn primary" id="p-r1-send" style="margin-top:6px;">▶ Send GET /items/{id}</button>
+              </div>
+            </div>
+            <!-- UPDATE -->
+            <div class="play-panel" data-panel="update">
+              <div class="play-box">
+                <h4>Path parameter + partial body</h4>
+                <div class="field"><label>item_id</label><input id="p-u-id" value="1"></div>
+                <div class="field"><label>title <span class="type-hint">optional — leave blank to keep</span></label><input id="p-u-title" placeholder="(unchanged)"></div>
+                <div class="field"><label>description <span class="type-hint">optional</span></label><input id="p-u-desc" placeholder="(unchanged)"></div>
+                <div class="field"><label>price <span class="type-hint">optional</span></label><input id="p-u-price" placeholder="(unchanged)"></div>
+                <button class="btn" style="border-color:var(--py-yellow);color:var(--py-yellow);margin-top:6px;" id="p-u-send">▶ Send PUT /items/{id}</button>
+              </div>
+            </div>
+            <!-- DELETE -->
+            <div class="play-panel" data-panel="delete">
+              <div class="play-box">
+                <h4>Path parameter</h4>
+                <div class="field"><label>item_id</label><input id="p-d-id" value="1"></div>
+                <button class="btn coral" id="p-d-send" style="margin-top:6px;">▶ Send DELETE /items/{id}</button>
+              </div>
+            </div>
+
+            <div class="play-box" style="margin-top:16px;">
+              <h4>Pipeline</h4>
+              <div class="pipeline-track" style="padding:14px 4px 6px;">
+                <div class="pipeline-line" style="left:2%;right:2%;top:38px;"><div class="progress" id="pgProgress"></div></div>
+                <div class="pipeline-stops" id="pgStops" style="min-width:0;">
+                  <div class="stop" data-i="0" style="width:14%;"><div class="node" style="width:34px;height:34px;font-size:14px;">🚦</div><div class="lbl" style="font-size:10px;">Route</div></div>
+                  <div class="stop" data-i="1" style="width:14%;"><div class="node" style="width:34px;height:34px;font-size:14px;">🔌</div><div class="lbl" style="font-size:10px;">DB conn</div></div>
+                  <div class="stop" data-i="2" style="width:14%;"><div class="node" style="width:34px;height:34px;font-size:14px;">🧬</div><div class="lbl" style="font-size:10px;">Pydantic</div></div>
+                  <div class="stop" data-i="3" style="width:14%;"><div class="node" style="width:34px;height:34px;font-size:14px;">🗄️</div><div class="lbl" style="font-size:10px;">SQL</div></div>
+                  <div class="stop" data-i="4" style="width:14%;"><div class="node" style="width:34px;height:34px;font-size:14px;">🐘</div><div class="lbl" style="font-size:10px;">Postgres</div></div>
+                  <div class="stop" data-i="5" style="width:14%;"><div class="node" style="width:34px;height:34px;font-size:14px;">📦</div><div class="lbl" style="font-size:10px;">Response</div></div>
+                </div>
+              </div>
+              <div class="pipeline-log" id="pgLog" style="min-height:70px;"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="play-box">
+              <h4>Response</h4>
+              <div class="result-status">
+                <span class="badge ok" id="pg-badge">—</span>
+              </div>
+              <div class="result-json" id="pg-json">Send a request to see the response here.</div>
+            </div>
+            <div class="play-box" style="margin-top:16px;">
+              <h4>items table (live)</h4>
+              <table class="db-table" id="pg-table">
+                <thead><tr><th>id</th><th>title</th><th>description</th><th>price</th></tr></thead>
+                <tbody id="pg-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SUMMARY ================= -->
+    <section id="summary">
+      <div class="container">
+        <div class="eyebrow"><span class="line"></span>before you go</div>
+        <h2 class="title">Cheat sheet</h2>
+        <div class="cheat-grid">
+          <div class="cheat">
+            <h4>database.py</h4>
+            <ul>
+              <li><code>DATABASE_URL</code> comes from the environment, with a local fallback.</li>
+              <li><code>get_connection()</code> opens one psycopg2 connection.</li>
+              <li><code>get_db()</code> is a generator used with <code>Depends()</code> — yields a connection, always closes it after.</li>
+              <li><code>init_db()</code> runs <code>CREATE TABLE IF NOT EXISTS</code> once at startup.</li>
+            </ul>
+          </div>
+          <div class="cheat">
+            <h4>schemas.py</h4>
+            <ul>
+              <li><code>ItemCreate</code> — all fields required, used on POST.</li>
+              <li><code>ItemUpdate</code> — all fields optional, used on PUT.</li>
+              <li><code>ItemResponse</code> — adds <code>id</code>, used as <code>response_model</code>.</li>
+              <li>Validation happens automatically before your function body runs.</li>
+            </ul>
+          </div>
+          <div class="cheat">
+            <h4>models.py</h4>
+            <ul>
+              <li>Declares the <code>items</code> table via SQLAlchemy's <code>Base</code>.</li>
+              <li>Not queried directly in this version of <code>main.py</code> — raw SQL is used instead.</li>
+              <li>Useful reference for the "ORM" way of doing the same thing.</li>
+            </ul>
+          </div>
+          <div class="cheat">
+            <h4>main.py</h4>
+            <ul>
+              <li><code>POST /items</code> → 201, inserts and returns the new row.</li>
+              <li><code>GET /items</code> → lists all rows.</li>
+              <li><code>GET /items/{id}</code> → single row or 404.</li>
+              <li><code>PUT /items/{id}</code> → merges provided fields onto existing row.</li>
+              <li><code>DELETE /items/{id}</code> → 204 on success, 404 if missing.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>built from your own project files · scroll back up any time · every request above happens only in your browser</footer>
+  </main>
+</div>
+
+<script>
+/* ============================================================
+   UTIL
+============================================================ */
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function timeStr(){const d=new Date();return d.toTimeString().slice(0,8);}
+
+/* ============================================================
+   SCROLLSPY + PROGRESS
+============================================================ */
+const sections = ['hero','architecture','structure','database','schemas','models','mainpy','playground','summary'];
+const navLinks = document.querySelectorAll('.rail-nav a');
+function onScroll(){
+  let current = sections[0];
+  for(const id of sections){
+    const el = document.getElementById(id);
+    if(el && el.getBoundingClientRect().top < window.innerHeight*0.35) current = id;
+  }
+  navLinks.forEach(a=>a.classList.toggle('active', a.dataset.target===current));
+  const idx = sections.indexOf(current);
+  const pct = Math.round((idx/(sections.length-1))*100);
+  const fill = document.getElementById('railFill');
+  if(fill){fill.style.width = pct+'%';}
+  const pctLabel = document.getElementById('railPct');
+  if(pctLabel){pctLabel.textContent = pct+'% read';}
+  const mobileNav = document.getElementById('mobileNav');
+  if(mobileNav && document.activeElement !== mobileNav){ mobileNav.value = '#'+current; }
+}
+window.addEventListener('scroll', onScroll);
+onScroll();
+
+/* ============================================================
+   HERO PIPELINE DEMO
+============================================================ */
+const heroStopsEls = document.querySelectorAll('#heroStops .stop');
+const heroLog = document.getElementById('heroLog');
+const heroProgress = document.getElementById('heroProgress');
+const heroStatus = document.getElementById('heroStatus');
+
+function logLine(container, text, cls){
+  const d = document.createElement('div');
+  d.className = 'entry '+(cls||'');
+  d.innerHTML = '<span class="t">['+timeStr()+']</span> '+text;
+  container.appendChild(d);
+  container.scrollTop = container.scrollHeight;
+}
+
+async function runHeroPipeline(fail){
+  document.getElementById('heroRun').disabled = true;
+  document.getElementById('heroBad').disabled = true;
+  heroStatus.textContent = 'running…';
+  heroLog.innerHTML = '';
+  heroStopsEls.forEach(s=>s.classList.remove('active','done','error'));
+  heroProgress.style.width = '0%';
+
+  const steps = fail ? [
+    {i:0, log:'Client → <span class="mono">POST /items</span> with body <span class="mono">{"title": "", "price": "free"}</span>', cls:'info'},
+    {i:1, log:'FastAPI matches route <span class="mono">create_item(item: ItemCreate, db=Depends(get_db))</span>', cls:''},
+    {i:2, log:'<span class="mono">Depends(get_db)</span> opens a psycopg2 connection', cls:''},
+    {i:3, log:'Pydantic tries to parse body into <span class="mono">ItemCreate</span> …', cls:''},
+    {i:3, log:'✗ <span class="mono">title</span>: field required cannot be empty · <span class="mono">price</span>: value is not a valid float', cls:'err', error:true},
+  ] : [
+    {i:0, log:'Client → <span class="mono">POST /items</span> with body <span class="mono">{"title":"Desk Lamp","price":24.5}</span>', cls:'info'},
+    {i:1, log:'FastAPI matches route <span class="mono">create_item(item: ItemCreate, db=Depends(get_db))</span>', cls:''},
+    {i:2, log:'<span class="mono">Depends(get_db)</span> opens a psycopg2 connection', cls:''},
+    {i:3, log:'Pydantic parses body into <span class="mono">ItemCreate(title="Desk Lamp", description=None, price=24.5)</span> ✓', cls:'ok'},
+    {i:4, log:'<span class="mono">INSERT INTO items (title, description, price) VALUES (%s,%s,%s) RETURNING id, title, description, price</span>', cls:''},
+    {i:5, log:'PostgreSQL executes the insert, assigns <span class="mono">id = 4</span>', cls:''},
+    {i:6, log:'FastAPI serializes the row into <span class="mono">ItemResponse</span> → <span class="mono">201 Created</span>', cls:'ok'},
+  ];
+
+  for(const step of steps){
+    heroStopsEls.forEach(s=>s.classList.remove('active'));
+    const el = [...heroStopsEls].find(s=>s.dataset.i==step.i);
+    if(el){
+      el.classList.add('active');
+      if(step.error) el.classList.add('error');
+    }
+    heroProgress.style.width = Math.round((step.i/6)*100)+'%';
+    logLine(heroLog, step.log, step.cls);
+    await new Promise(r=>setTimeout(r, 620));
+  }
+
+  heroStopsEls.forEach(s=>{
+    if(!s.classList.contains('error')) s.classList.add('done');
+  });
+  heroStatus.textContent = fail ? 'finished — 422 Unprocessable Entity' : 'finished — 201 Created';
+  document.getElementById('heroRun').disabled = false;
+  document.getElementById('heroBad').disabled = false;
+}
+document.getElementById('heroRun').addEventListener('click', ()=>runHeroPipeline(false));
+document.getElementById('heroBad').addEventListener('click', ()=>runHeroPipeline(true));
+
+/* ============================================================
+   FILE TOUR
+============================================================ */
+const tourData = {
+  requirements: {
+    title: 'requirements.txt', tags:['pip install -r requirements.txt'],
+    body: 'Pins exact versions: fastapi, uvicorn (the server that actually runs FastAPI), psycopg2-binary (the PostgreSQL driver), and pydantic. Pinning versions means "works on my machine" also works on everyone else\'s.'
+  },
+  init: {
+    title: 'app/__init__.py', tags:['makes "app" a package'],
+    body: 'Empty on purpose. Its only job is to tell Python "the app/ folder is an importable package," which is what makes <code>from .database import get_db</code> style relative imports work inside main.py.'
+  },
+  database2: {
+    title: 'app/database.py', tags:['psycopg2','connection','get_db()','init_db()'],
+    body: 'Everything about talking to PostgreSQL lives here: the connection string, opening/closing connections per-request, and creating the <code>items</code> table on startup. See the full breakdown below.'
+  },
+  models2: {
+    title: 'app/models.py', tags:['SQLAlchemy','Base','Column'],
+    body: 'Declares the <code>items</code> table as a SQLAlchemy ORM class. Good reference for the "ORM" approach — though this project\'s main.py queries the database with raw SQL instead. Full comparison below.'
+  },
+  schemas2: {
+    title: 'app/schemas.py', tags:['Pydantic','BaseModel','validation'],
+    body: 'Defines <code>ItemBase</code>, <code>ItemCreate</code>, <code>ItemUpdate</code>, <code>ItemResponse</code> — the shapes of JSON your API accepts and returns. This is where "is this valid data?" gets answered.'
+  },
+  main2: {
+    title: 'app/main.py', tags:['FastAPI()','@app.get','@app.post','Depends'],
+    body: 'Defines the actual HTTP endpoints: <code>POST /items</code>, <code>GET /items</code>, <code>GET /items/{id}</code>, <code>PUT /items/{id}</code>, <code>DELETE /items/{id}</code>. Wires schemas.py and database.py together.'
+  }
+};
+const tourFiles = document.querySelectorAll('.tour-file[data-file]');
+const tourView = document.getElementById('tourView');
+function renderTour(key){
+  const d = tourData[key];
+  tourView.innerHTML = '<h4>'+d.title+'</h4><p>'+d.body+'</p><div class="tour-tags">'+d.tags.map(t=>'<span>'+t+'</span>').join('')+'</div>';
+}
+tourFiles.forEach(f=>{
+  f.addEventListener('click', ()=>{
+    tourFiles.forEach(x=>x.classList.remove('active'));
+    f.classList.add('active');
+    renderTour(f.dataset.file);
+  });
+});
+renderTour('init');
+
+/* ============================================================
+   ANNOTATED database.py
+============================================================ */
+const dbLines = [
+  {code:'<span class="tok-kw">import</span> os', note:null},
+  {code:'<span class="tok-kw">import</span> psycopg2', note:null},
+  {code:'', note:null},
+  {code:'DATABASE_URL = os.getenv(', note:'<b>os.getenv(name, default)</b> reads an environment variable. If <span class="mono">DATABASE_URL</span> isn\'t set on the machine, Python falls back to the second argument instead of crashing.'},
+  {code:'    <span class="tok-str">"DATABASE_URL"</span>,', note:null},
+  {code:'    <span class="tok-str">"postgresql://postgres:1011@localhost:5432/fastapi_db"</span>,', note:'This is a <b>connection string</b>: <span class="mono">postgresql://user:password@host:port/database_name</span>. It\'s only used when no real <span class="mono">DATABASE_URL</span> exists — i.e. local development.'},
+  {code:')', note:null},
+  {code:'', note:null},
+  {code:'', note:null},
+  {code:'<span class="tok-kw">def</span> <span class="tok-fn">get_connection</span>():', note:'A plain function that returns one live connection object. Called anywhere a fresh connection is needed.'},
+  {code:'    conn = psycopg2.connect(DATABASE_URL)', note:'<b>psycopg2.connect()</b> actually opens a TCP connection to the Postgres server using the string above.'},
+  {code:'    conn.autocommit = <span class="tok-kw">True</span>', note:'With autocommit on, every SQL statement takes effect immediately — you don\'t need to call <span class="mono">conn.commit()</span> after every single query (though main.py still calls it explicitly in a few places for clarity).'},
+  {code:'    <span class="tok-kw">return</span> conn', note:null},
+  {code:'', note:null},
+  {code:'', note:null},
+  {code:'<span class="tok-kw">def</span> <span class="tok-fn">get_db</span>():', note:'This is a <b>FastAPI dependency</b> — used as <span class="mono">db = Depends(get_db)</span> in every route.'},
+  {code:'    conn = get_connection()', note:null},
+  {code:'    <span class="tok-kw">try</span>:', note:null},
+  {code:'        <span class="tok-kw">yield</span> conn', note:'<b>yield</b> instead of <b>return</b> — this pauses here, hands <span class="mono">conn</span> to the route function, and resumes only after that route finishes (success or error).'},
+  {code:'    <span class="tok-kw">finally</span>:', note:'<span class="mono">finally</span> guarantees the next line runs no matter what — even if the route raised an exception.'},
+  {code:'        conn.close()', note:'The connection is always closed after the request, so connections never leak.'},
+  {code:'', note:null},
+  {code:'', note:null},
+  {code:'<span class="tok-kw">def</span> <span class="tok-fn">init_db</span>():', note:'Called once when the app boots (see the bottom of main.py). Makes sure the table exists before any request tries to use it.'},
+  {code:'    <span class="tok-kw">try</span>:', note:null},
+  {code:'        conn = get_connection()', note:null},
+  {code:'        <span class="tok-kw">try</span>:', note:null},
+  {code:'            <span class="tok-kw">with</span> conn.cursor() <span class="tok-kw">as</span> cur:', note:'A <b>cursor</b> is what actually sends SQL and reads results back. <span class="mono">with</span> auto-closes it when the block ends.'},
+  {code:'                cur.execute(', note:null},
+  {code:'                    <span class="tok-str">"""</span>', note:null},
+  {code:'                    <span class="tok-str">CREATE TABLE IF NOT EXISTS items (</span>', note:'<b>IF NOT EXISTS</b> means this is safe to run every single time the app restarts — it only creates the table the first time.'},
+  {code:'                    <span class="tok-str">    id SERIAL PRIMARY KEY,</span>', note:'<span class="mono">SERIAL</span> auto-increments — Postgres assigns <span class="mono">1, 2, 3…</span> for you.'},
+  {code:'                    <span class="tok-str">    title VARCHAR(255) NOT NULL,</span>', note:null},
+  {code:'                    <span class="tok-str">    description TEXT,</span>', note:null},
+  {code:'                    <span class="tok-str">    price NUMERIC(10, 2) NOT NULL</span>', note:'<span class="mono">NUMERIC(10,2)</span> stores exact decimals — better than float for money, since it avoids rounding surprises.'},
+  {code:'                    <span class="tok-str">)</span>', note:null},
+  {code:'                    <span class="tok-str">"""</span>', note:null},
+  {code:'                )', note:null},
+  {code:'            conn.commit()', note:'Table creation needs an explicit commit even with autocommit-style usage elsewhere, since this runs before any per-request logic.'},
+  {code:'        <span class="tok-kw">finally</span>:', note:null},
+  {code:'            conn.close()', note:null},
+  {code:'    <span class="tok-kw">except</span> <span class="tok-fn">Exception</span> <span class="tok-kw">as</span> exc:', note:'If Postgres isn\'t running yet, this catches the error instead of crashing the whole app on import.'},
+  {code:'        <span class="tok-fn">print</span>(<span class="tok-str">f"Database is not ready: {exc}"</span>)', note:null},
+];
+const dbAnnot = document.getElementById('dbAnnot');
+dbLines.forEach((l,i)=>{
+  const wrap = document.createElement('div');
+  const line = document.createElement('div');
+  line.className = 'annot-line' + (l.note ? ' hot':'');
+  line.innerHTML = '<span class="ln">'+(i+1)+'</span><span class="code-txt">'+(l.code||' ')+'</span>';
+  wrap.appendChild(line);
+  let pop = null;
+  if(l.note){
+    pop = document.createElement('div');
+    pop.className = 'annot-pop';
+    pop.innerHTML = l.note;
+    wrap.appendChild(pop);
+    line.addEventListener('click', ()=>{
+      pop.classList.toggle('show');
+    });
+  }
+  dbAnnot.appendChild(wrap);
+});
+
+/* ============================================================
+   PYDANTIC VALIDATOR PLAYGROUND
+============================================================ */
+const vTitle = document.getElementById('v-title');
+const vDesc = document.getElementById('v-desc');
+const vPrice = document.getElementById('v-price');
+const vJson = document.getElementById('v-json');
+const vBadge = document.getElementById('v-badge');
+const vLabel = document.getElementById('v-label');
+let vMode = 'ItemCreate';
+
+document.querySelectorAll('.mode-toggle button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.mode-toggle button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    vMode = btn.dataset.mode;
+    runValidation();
+  });
+});
+
+function runValidation(){
+  const errors = [];
+  const title = vTitle.value;
+  const desc = vDesc.value;
+  const priceRaw = vPrice.value;
+  const required = vMode === 'ItemCreate';
+
+  let priceVal = null;
+  const priceProvided = priceRaw.trim() !== '';
+  if(priceProvided){
+    if(isNaN(Number(priceRaw))){
+      errors.push('price: value is not a valid float (got '+JSON.stringify(priceRaw)+')');
+    } else {
+      priceVal = Number(priceRaw);
+    }
+  } else if(required){
+    errors.push('price: field required');
+  }
+
+  const titleProvided = title.trim() !== '';
+  if(!titleProvided && required){
+    errors.push('title: field required');
+  }
+
+  const out = {};
+  if(titleProvided) out.title = title; else if(required) {} else out.title = null;
+  out.description = desc.trim()===''? null : desc;
+  if(priceProvided && priceVal!==null) out.price = priceVal; else if(!required) out.price = null;
+
+  const ok = errors.length === 0;
+  vBadge.textContent = ok ? '200 OK' : '422 Unprocessable Entity';
+  vBadge.className = 'badge ' + (ok ? 'ok':'fail');
+  vLabel.textContent = ok ? ('valid '+vMode) : (vMode+' failed validation');
+
+  if(ok){
+    let jsonStr = '<span class="s">'+vMode+'</span>(\n';
+    const keys = vMode==='ItemCreate' ? ['title','description','price'] : ['title','description','price'];
+    keys.forEach(k=>{
+      let val = out[k];
+      let display = val===null ? '<span class="k">None</span>' : (typeof val==='number' ? val : '"'+esc(val)+'"');
+      jsonStr += '  <span class="k">'+k+'</span>=' + display + ',\n';
+    });
+    jsonStr += ')';
+    vJson.innerHTML = jsonStr;
+  } else {
+    vJson.innerHTML = '<span class="k">ValidationError</span>: '+errors.length+' error'+(errors.length>1?'s':'')+' for '+vMode +
+      errors.map(e=>'\n<span class="err-item">✗ '+esc(e)+'</span>').join('');
+  }
+}
+[vTitle, vDesc, vPrice].forEach(el=>el.addEventListener('input', runValidation));
+runValidation();
+
+/* ============================================================
+   ENDPOINT CARDS (main.py)
+============================================================ */
+const endpoints = [
+  {
+    verb:'POST', cls:'v-post', path:'/items', desc:'Create a new item · 201',
+    code:`<span class="tok-dec">@app.post</span>(<span class="tok-str">"/items"</span>, response_model=ItemResponse, status_code=status.HTTP_201_CREATED)
+<span class="tok-kw">def</span> <span class="tok-fn">create_item</span>(item: ItemCreate, db=Depends(get_db)):
+    <span class="tok-kw">with</span> db.cursor() <span class="tok-kw">as</span> cur:
+        cur.execute(
+            <span class="tok-str">"INSERT INTO items (title, description, price) "</span>
+            <span class="tok-str">"VALUES (%s, %s, %s) "</span>
+            <span class="tok-str">"RETURNING id, title, description, price"</span>,
+            (item.title, item.description, item.price),
+        )
+        row = cur.fetchone()
+    db.commit()
+    <span class="tok-kw">return</span> item_from_row(row)`,
+    steps:[
+      '<b>item: ItemCreate</b> — FastAPI reads the request body, hands it to Pydantic, and only calls this function if it validated. If it didn\'t, the client already got a 422 and this code never runs.',
+      '<b>db = Depends(get_db)</b> — FastAPI calls <span class="mono">get_db()</span> for you and injects the connection as <span class="mono">db</span>.',
+      '<b>%s placeholders</b> — psycopg2 safely substitutes values, preventing SQL injection (never use Python f-strings to build SQL with user input).',
+      '<b>RETURNING …</b> — Postgres hands back the row it just inserted (including the new auto-generated <span class="mono">id</span>) in the same round trip.',
+      '<b>item_from_row(row)</b> — converts the raw tuple into an <span class="mono">ItemResponse</span>, which FastAPI serializes to JSON.'
+    ]
+  },
+  {
+    verb:'GET', cls:'v-get', path:'/items', desc:'List every item',
+    code:`<span class="tok-dec">@app.get</span>(<span class="tok-str">"/items"</span>, response_model=list[ItemResponse])
+<span class="tok-kw">def</span> <span class="tok-fn">read_items</span>(db=Depends(get_db)):
+    <span class="tok-kw">with</span> db.cursor() <span class="tok-kw">as</span> cur:
+        cur.execute(<span class="tok-str">"SELECT id, title, description, price FROM items ORDER BY id"</span>)
+        rows = cur.fetchall()
+    <span class="tok-kw">return</span> [item_from_row(row) <span class="tok-kw">for</span> row <span class="tok-kw">in</span> rows]`,
+    steps:[
+      'No request body and no path parameter — the simplest endpoint in the file.',
+      '<b>response_model=list[ItemResponse]</b> tells FastAPI (and your auto-generated docs) that this always returns a JSON array of items.',
+      '<b>ORDER BY id</b> keeps results in a predictable, stable order.',
+      'A list comprehension converts every raw row tuple into an <span class="mono">ItemResponse</span> in one line.'
+    ]
+  },
+  {
+    verb:'GET', cls:'v-get', path:'/items/{item_id}', desc:'Fetch one item · 404 if missing',
+    code:`<span class="tok-dec">@app.get</span>(<span class="tok-str">"/items/{item_id}"</span>, response_model=ItemResponse)
+<span class="tok-kw">def</span> <span class="tok-fn">read_item</span>(item_id: <span class="tok-fn">int</span>, db=Depends(get_db)):
+    <span class="tok-kw">with</span> db.cursor() <span class="tok-kw">as</span> cur:
+        cur.execute(
+            <span class="tok-str">"SELECT id, title, description, price FROM items WHERE id = %s"</span>,
+            (item_id,),
+        )
+        row = cur.fetchone()
+
+    <span class="tok-kw">if</span> row <span class="tok-kw">is</span> <span class="tok-kw">None</span>:
+        <span class="tok-kw">raise</span> HTTPException(status_code=<span class="tok-num">404</span>, detail=<span class="tok-str">"Item not found"</span>)
+    <span class="tok-kw">return</span> item_from_row(row)`,
+    steps:[
+      '<b>item_id: int</b> in the path — FastAPI parses it from the URL and rejects non-integers automatically (e.g. <span class="mono">/items/abc</span> → 422).',
+      '<span class="mono">fetchone()</span> returns either a tuple or <span class="mono">None</span> if no row matched.',
+      '<b>raise HTTPException(404, …)</b> is how you manually return a non-2xx status from inside a route — FastAPI catches it and builds the error response.'
+    ]
+  },
+  {
+    verb:'PUT', cls:'v-put', path:'/items/{item_id}', desc:'Partially update an item',
+    code:`<span class="tok-dec">@app.put</span>(<span class="tok-str">"/items/{item_id}"</span>, response_model=ItemResponse)
+<span class="tok-kw">def</span> <span class="tok-fn">update_item</span>(item_id: <span class="tok-fn">int</span>, item_update: ItemUpdate, db=Depends(get_db)):
+    <span class="tok-com"># 1. fetch the existing row</span>
+    <span class="tok-kw">with</span> db.cursor() <span class="tok-kw">as</span> cur:
+        cur.execute(<span class="tok-str">"SELECT id, title, description, price FROM items WHERE id = %s"</span>, (item_id,))
+        old_row = cur.fetchone()
+    <span class="tok-kw">if</span> old_row <span class="tok-kw">is</span> <span class="tok-kw">None</span>:
+        <span class="tok-kw">raise</span> HTTPException(status_code=<span class="tok-num">404</span>, detail=<span class="tok-str">"Item not found"</span>)
+
+    <span class="tok-com"># 2. fall back to the old value for anything not sent</span>
+    new_title = item_update.title <span class="tok-kw">if</span> item_update.title <span class="tok-kw">is</span> <span class="tok-kw">not</span> <span class="tok-kw">None</span> <span class="tok-kw">else</span> old_row[<span class="tok-num">1</span>]
+    new_description = item_update.description <span class="tok-kw">if</span> item_update.description <span class="tok-kw">is</span> <span class="tok-kw">not</span> <span class="tok-kw">None</span> <span class="tok-kw">else</span> old_row[<span class="tok-num">2</span>]
+    new_price = item_update.price <span class="tok-kw">if</span> item_update.price <span class="tok-kw">is</span> <span class="tok-kw">not</span> <span class="tok-kw">None</span> <span class="tok-kw">else</span> old_row[<span class="tok-num">3</span>]
+
+    <span class="tok-com"># 3. write the merged row back</span>
+    <span class="tok-kw">with</span> db.cursor() <span class="tok-kw">as</span> cur:
+        cur.execute(
+            <span class="tok-str">"UPDATE items SET title=%s, description=%s, price=%s WHERE id=%s "</span>
+            <span class="tok-str">"RETURNING id, title, description, price"</span>,
+            (new_title, new_description, new_price, item_id),
+        )
+        row = cur.fetchone()
+    db.commit()
+    <span class="tok-kw">return</span> item_from_row(row)`,
+    steps:[
+      'This is the trickiest endpoint: because <span class="mono">ItemUpdate</span> fields are all optional, the code has to <b>merge</b> — keep the old value whenever the client didn\'t send a new one.',
+      'It does two round trips to the database: one <span class="mono">SELECT</span> to get current values, one <span class="mono">UPDATE</span> to write merged values.',
+      'Note the check is <span class="mono">is not None</span> — so sending an empty string <span class="mono">""</span> for title would actually overwrite it (it\'s not <span class="mono">None</span>), but omitting the field entirely keeps the old title.'
+    ]
+  },
+  {
+    verb:'DELETE', cls:'v-delete', path:'/items/{item_id}', desc:'Delete an item · 204 / 404',
+    code:`<span class="tok-dec">@app.delete</span>(<span class="tok-str">"/items/{item_id}"</span>, status_code=status.HTTP_204_NO_CONTENT)
+<span class="tok-kw">def</span> <span class="tok-fn">delete_item</span>(item_id: <span class="tok-fn">int</span>, db=Depends(get_db)):
+    <span class="tok-kw">with</span> db.cursor() <span class="tok-kw">as</span> cur:
+        cur.execute(<span class="tok-str">"DELETE FROM items WHERE id = %s RETURNING id"</span>, (item_id,))
+        row = cur.fetchone()
+    db.commit()
+
+    <span class="tok-kw">if</span> row <span class="tok-kw">is</span> <span class="tok-kw">None</span>:
+        <span class="tok-kw">raise</span> HTTPException(status_code=<span class="tok-num">404</span>, detail=<span class="tok-str">"Item not found"</span>)
+    <span class="tok-kw">return</span> <span class="tok-kw">None</span>`,
+    steps:[
+      '<b>204 No Content</b> means "it worked, and there\'s deliberately no response body" — that\'s why the function returns <span class="mono">None</span> on success.',
+      '<span class="mono">DELETE … RETURNING id</span> deletes and confirms in one query: if nothing matched, <span class="mono">row</span> is <span class="mono">None</span> and we raise 404 instead.'
+    ]
+  }
+];
+const epContainer = document.getElementById('epCards');
+endpoints.forEach((ep,idx)=>{
+  const card = document.createElement('div');
+  card.className = 'ep-card' + (idx===0?' open':'');
+  card.innerHTML = `
+    <div class="ep-head">
+      <span class="verb ${ep.cls}">${ep.verb}</span>
+      <span class="path">${ep.path}</span>
+      <span class="desc">${ep.desc}</span>
+      <span class="chevron">▸</span>
+    </div>
+    <div class="ep-body">
+      <div class="code" style="margin-top:0;">
+        <div class="bar"><span class="fname">app/main.py</span><div class="dots"><i></i><i></i><i></i></div></div>
+        <pre><code>${ep.code}</code></pre>
+      </div>
+      <div class="explain-row">
+        ${ep.steps.map(s=>'<div class="note">'+s+'</div>').join('')}
+      </div>
+    </div>
+  `;
+  card.querySelector('.ep-head').addEventListener('click', ()=>card.classList.toggle('open'));
+  epContainer.appendChild(card);
+});
+
+/* ============================================================
+   LIVE CRUD PLAYGROUND
+============================================================ */
+let pgItems = [
+  {id:1, title:'Mechanical Keyboard', description:'Hot-swappable switches', price:89.99},
+  {id:2, title:'Monitor Arm', description:null, price:45.00},
+  {id:3, title:'USB-C Hub', description:'7-in-1, HDMI + Ethernet', price:32.50},
+];
+let pgNextId = 4;
+
+function renderTable(flashId, flashType){
+  const tbody = document.getElementById('pg-tbody');
+  tbody.innerHTML = '';
+  if(pgItems.length===0){
+    tbody.innerHTML = '<tr><td colspan="4" class="empty-hint">table is empty — create an item to populate it</td></tr>';
+    return;
+  }
+  pgItems.forEach(it=>{
+    const tr = document.createElement('tr');
+    if(it.id===flashId) tr.className = flashType==='del' ? 'flash-del' : 'flash';
+    tr.innerHTML = `<td>${it.id}</td><td>${esc(it.title)}</td><td>${it.description? esc(it.description):'<span style="color:var(--text-dimmer)">null</span>'}</td><td>$${Number(it.price).toFixed(2)}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+renderTable();
+
+// tabs
+document.querySelectorAll('.play-tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.play-tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.play-panel').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    document.querySelector('.play-panel[data-panel="'+tab.dataset.tab+'"]').classList.add('active');
+    document.getElementById('pg-json').textContent = 'Send a request to see the response here.';
+    document.getElementById('pg-badge').textContent = '—';
+    document.getElementById('pg-badge').className = 'badge ok';
+  });
+});
+
+const pgStopsEls = document.querySelectorAll('#pgStops .stop');
+const pgProgress = document.getElementById('pgProgress');
+const pgLog = document.getElementById('pgLog');
+
+async function runPgPipeline(entries, errorAtIndex){
+  pgLog.innerHTML='';
+  pgStopsEls.forEach(s=>s.classList.remove('active','done','error'));
+  pgProgress.style.width='0%';
+  for(let i=0;i<entries.length;i++){
+    pgStopsEls.forEach(s=>s.classList.remove('active'));
+    const el = [...pgStopsEls].find(s=>s.dataset.i==entries[i].i);
+    if(el){
+      el.classList.add('active');
+      if(errorAtIndex===i) el.classList.add('error');
+    }
+    pgProgress.style.width = Math.round((entries[i].i/5)*100)+'%';
+    logLine(pgLog, entries[i].text, entries[i].cls);
+    await new Promise(r=>setTimeout(r, 380));
+  }
+  pgStopsEls.forEach(s=>{ if(!s.classList.contains('error')) s.classList.add('done'); });
+}
+
+function setResponse(status, ok, obj){
+  const badge = document.getElementById('pg-badge');
+  badge.textContent = status;
+  badge.className = 'badge ' + (ok?'ok':'fail');
+  document.getElementById('pg-json').textContent = typeof obj==='string' ? obj : JSON.stringify(obj, null, 2);
+}
+
+// CREATE
+document.getElementById('p-c-send').addEventListener('click', async ()=>{
+  const title = document.getElementById('p-c-title').value.trim();
+  const desc = document.getElementById('p-c-desc').value.trim();
+  const priceRaw = document.getElementById('p-c-price').value.trim();
+  const errors=[];
+  if(!title) errors.push('title: field required');
+  if(!priceRaw) errors.push('price: field required');
+  else if(isNaN(Number(priceRaw))) errors.push('price: value is not a valid float');
+
+  if(errors.length){
+    await runPgPipeline([
+      {i:0, text:'Route matched: <span class="mono">POST /items</span>'},
+      {i:1, text:'<span class="mono">Depends(get_db)</span> opens connection'},
+      {i:2, text:'Pydantic validating against <span class="mono">ItemCreate</span> …'},
+    ],2);
+    logLine(pgLog, '✗ '+errors.join(' · '), 'err');
+    setResponse('422 Unprocessable Entity', false, {detail: errors.map(e=>({msg:e}))});
+    return;
+  }
+  const newItem = {id: pgNextId++, title, description: desc||null, price: Number(priceRaw)};
+  await runPgPipeline([
+    {i:0, text:'Route matched: <span class="mono">POST /items</span>'},
+    {i:1, text:'<span class="mono">Depends(get_db)</span> opens connection'},
+    {i:2, text:'Pydantic parses body → <span class="mono">ItemCreate</span> ✓', cls:'ok'},
+    {i:3, text:'<span class="mono">INSERT INTO items (title, description, price) VALUES (%s,%s,%s) RETURNING …</span>'},
+    {i:4, text:'PostgreSQL inserts row, assigns id='+newItem.id},
+    {i:5, text:'Response built as ItemResponse → <span class="mono">201 Created</span>', cls:'ok'},
+  ]);
+  pgItems.push(newItem);
+  renderTable(newItem.id,'ok');
+  setResponse('201 Created', true, newItem);
+});
+
+// READ ALL
+document.getElementById('p-ra-send').addEventListener('click', async ()=>{
+  await runPgPipeline([
+    {i:0, text:'Route matched: <span class="mono">GET /items</span>'},
+    {i:1, text:'<span class="mono">Depends(get_db)</span> opens connection'},
+    {i:3, text:'<span class="mono">SELECT id, title, description, price FROM items ORDER BY id</span>'},
+    {i:4, text:'PostgreSQL returns '+pgItems.length+' row(s)'},
+    {i:5, text:'Serialized as <span class="mono">list[ItemResponse]</span> → <span class="mono">200 OK</span>', cls:'ok'},
+  ]);
+  setResponse('200 OK', true, pgItems);
+});
+
+// READ ONE
+document.getElementById('p-r1-send').addEventListener('click', async ()=>{
+  const id = Number(document.getElementById('p-r1-id').value);
+  const found = pgItems.find(i=>i.id===id);
+  await runPgPipeline([
+    {i:0, text:'Route matched: <span class="mono">GET /items/'+id+'</span>'},
+    {i:1, text:'<span class="mono">Depends(get_db)</span> opens connection'},
+    {i:3, text:'<span class="mono">SELECT … FROM items WHERE id = %s</span> with id='+id},
+    {i:4, text: found ? 'PostgreSQL returns 1 matching row' : 'PostgreSQL returns 0 rows'},
+  ], found? -1 : 4);
+  if(found){
+    logLine(pgLog, 'Response built as ItemResponse → <span class="mono">200 OK</span>', 'ok');
+    setResponse('200 OK', true, found);
+  } else {
+    logLine(pgLog, '✗ row is None → raise HTTPException(404)', 'err');
+    setResponse('404 Not Found', false, {detail:'Item not found'});
+  }
+});
+
+// UPDATE
+document.getElementById('p-u-send').addEventListener('click', async ()=>{
+  const id = Number(document.getElementById('p-u-id').value);
+  const found = pgItems.find(i=>i.id===id);
+  await runPgPipeline([
+    {i:0, text:'Route matched: <span class="mono">PUT /items/'+id+'</span>'},
+    {i:1, text:'<span class="mono">Depends(get_db)</span> opens connection'},
+    {i:2, text:'Pydantic parses body → <span class="mono">ItemUpdate</span> (all fields optional) ✓', cls:'ok'},
+    {i:3, text:'<span class="mono">SELECT …</span> to fetch current row for id='+id},
+  ], found? -1 : 3);
+  if(!found){
+    logLine(pgLog, '✗ old_row is None → raise HTTPException(404)', 'err');
+    setResponse('404 Not Found', false, {detail:'Item not found'});
+    return;
+  }
+  const t = document.getElementById('p-u-title').value.trim();
+  const d = document.getElementById('p-u-desc').value.trim();
+  const p = document.getElementById('p-u-price').value.trim();
+  if(t) found.title = t;
+  if(d) found.description = d;
+  if(p && !isNaN(Number(p))) found.price = Number(p);
+  logLine(pgLog, 'Merged fields → <span class="mono">UPDATE items SET title=%s, description=%s, price=%s WHERE id=%s</span>', '');
+  logLine(pgLog, 'Response built as ItemResponse → <span class="mono">200 OK</span>', 'ok');
+  renderTable(found.id,'ok');
+  setResponse('200 OK', true, found);
+});
+
+// DELETE
+document.getElementById('p-d-send').addEventListener('click', async ()=>{
+  const id = Number(document.getElementById('p-d-id').value);
+  const idx = pgItems.findIndex(i=>i.id===id);
+  await runPgPipeline([
+    {i:0, text:'Route matched: <span class="mono">DELETE /items/'+id+'</span>'},
+    {i:1, text:'<span class="mono">Depends(get_db)</span> opens connection'},
+    {i:3, text:'<span class="mono">DELETE FROM items WHERE id = %s RETURNING id</span> with id='+id},
+  ], idx===-1? 3 : -1);
+  if(idx===-1){
+    logLine(pgLog, '✗ row is None → raise HTTPException(404)', 'err');
+    setResponse('404 Not Found', false, {detail:'Item not found'});
+    return;
+  }
+  logLine(pgLog, 'PostgreSQL deletes row id='+id, '');
+  logLine(pgLog, '<span class="mono">204 No Content</span> — no response body', 'ok');
+  renderTable(id,'del');
+  setTimeout(()=>{ pgItems.splice(idx,1); renderTable(); }, 480);
+  setResponse('204 No Content', true, '(empty response body)');
+});
+</script>
+</body>
+</html>
